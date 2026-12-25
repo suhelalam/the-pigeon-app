@@ -1,0 +1,27 @@
+.pigeon-mascot {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+
+.brand-mark,
+.assistant-panel header > span,
+.message.bot > span {
+  background: #e1ebe1;
+}
+
+.brand-mark .pigeon-mascot,
+.assistant-panel header .pigeon-mascot {
+  width: 34px;
+  height: 34px;
+}
+
+.hero-art .pigeon-mascot {
+  position: absolute;
+  z-index: 1;
+  top: 13%;
+  right: 19%;
+  width: min(56%, 220px);
+  height: 76%;
+  filter: drop-shadow(0 9px 12px #35584625);
+}
