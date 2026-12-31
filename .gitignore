@@ -20,6 +20,9 @@
 # production
 /build
 
+# the home's saved state
+/.data/
+
 # misc
 .DS_Store
 *.pem
