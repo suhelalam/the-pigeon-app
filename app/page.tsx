@@ -2,7 +2,8 @@ import { Lexend } from "next/font/google";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import HomeScreen from "@/components/home/home-screen";
-import { firstPaint } from "@/lib/home/store";
+import { pageUser } from "@/lib/auth";
+import { firstPaint, homeFor } from "@/lib/home/store";
 import "./home.css";
 
 // Drawn for easy reading, which matters from across a kitchen.
@@ -14,5 +15,5 @@ export default function Home() {
 
 async function Live() {
   await connection();
-  return <HomeScreen {...firstPaint()} />;
+  return <HomeScreen {...firstPaint(await homeFor(await pageUser()))} />;
 }

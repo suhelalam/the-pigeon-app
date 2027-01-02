@@ -1,0 +1,10 @@
+rules_version = '2';
+// Homes are read and written only by the app's server, which checks who is
+// asking and isn't subject to these rules. Browsers get nothing, even signed in.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,16 @@
+.pg.pg-login { position: fixed; display: grid; grid-template: 1fr / 1fr; place-items: center; overflow-y: auto; font-size: 17px; user-select: auto; }
+.pg-login-card { width: min(100%, 25em); display: grid; justify-items: center; gap: 1.6em; }
+.pg-login-mascot { position: relative; width: 9em; height: 9em; border-radius: 50%; overflow: hidden; isolation: isolate; }
+.pg-login-mascot img { position: absolute; inset: 9% auto auto 9%; width: 82%; height: auto; }
+.pg-login-form { width: 100%; display: grid; gap: .8em; }
+.pg-login h1 { margin: 0; font-size: 1.6em; font-weight: 500; text-align: center; }
+.pg-login p { text-align: center; }
+.pg-login label { display: grid; gap: .35em; font-size: .9em; }
+.pg-login input { height: 3.1em; padding: 0 1em; border: 2px solid transparent; border-radius: 1em; background: var(--surface); color: var(--ink); font: inherit; font-size: 1.1em; }
+.pg-login input:focus { outline: 0; border-color: var(--violet); }
+.pg .pg-login-form button { min-height: 3.2em; border-radius: 2em; background: var(--surface); }
+.pg .pg-login-form .pg-login-main { background: var(--ink); color: var(--bg); font-weight: 500; }
+.pg .pg-login-form .pg-login-link { background: none; min-height: 2.6em; color: var(--muted); }
+.pg .pg-login-form button:disabled { opacity: .55; }
+.pg-login [role="status"] { min-height: 1.4em; color: var(--coral); }
+.pg-login [data-good="true"] { color: var(--mint); }

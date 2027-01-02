@@ -20,7 +20,13 @@
 # production
 /build
 
-# the home's saved state
+# Firebase credentials and local emulator output
+*service-account*.json
+*firebase-adminsdk*.json
+/.firebase/
+*-debug.log
+
+# the home's saved state from before accounts
 /.data/
 
 # misc

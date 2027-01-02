@@ -107,6 +107,7 @@ export type HomeState = {
   events: HomeEvent[];
   goals: Goal[];
   connections: Connection[];
+  preferences: { food: string[]; notifications: { deliveries: boolean; energy: boolean; security: boolean; calendar: boolean }; dismissed: number[] };
   /** Taps per button label, so an agent can keep the most used ones on the ring. */
   usage: Record<string, number>;
   agent: { status: "idle" | "working"; message: string; at: number };

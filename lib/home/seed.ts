@@ -78,6 +78,7 @@ export function seedHome(now = new Date()): HomeState {
       { id: "apple-health", name: "Apple Health", kind: "Sleep, steps, heart", status: "suggested" },
       { id: "google-calendar", name: "Google Calendar", kind: "Family events", status: "suggested" },
     ],
+    preferences: { food: [], notifications: { deliveries: true, energy: true, security: true, calendar: true }, dismissed: [] },
     usage: {},
     agent: { status: "idle", message: "Hi, I’m Pigeon. Tell me what you need, or tap a button around me.", at: 0 },
     approvals: [],

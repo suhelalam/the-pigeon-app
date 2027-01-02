@@ -1,14 +1,15 @@
 import "server-only";
 import type { Device } from "@/lib/sample-data";
 import { ConnectorError, type Connector, type DeviceChange } from "./connectors";
-import { updateHome, getHome } from "./store";
+import type { Home } from "./store";
 import { demoConnection, demoDevices, suggestedHomeAssistant } from "./seed";
 import type { HomeState } from "./schema";
 
 /**
  * Keeps one live connection to Home Assistant: its devices replace the demo
  * ones, changes made anywhere show up on the panel, and commands go back.
- * Turned on by HOME_ASSISTANT_URL and HOME_ASSISTANT_TOKEN.
+ * Turned on by HOME_ASSISTANT_URL and HOME_ASSISTANT_TOKEN, for the
+ * PIGEON_OWNER_EMAIL account only.
  */
 const ID = "home-assistant";
 const REPLY_MS = 15_000, SETTLE_MS = 5_000, LOCK_SETTLE_MS = 15_000, PING_MS = 30_000, BATCH_MS = 250;
@@ -128,7 +129,7 @@ class HomeAssistant implements Connector {
   private syncTimer?: NodeJS.Timeout;
   private pingTimer?: NodeJS.Timeout;
 
-  constructor(private url: string, private token: string) {}
+  constructor(private home: Home, private url: string, private token: string) {}
 
   start() {
     this.setStatus("offline", "Connecting");
@@ -223,18 +224,19 @@ class HomeAssistant implements Connector {
   private publish(connected: boolean) {
     clearTimeout(this.flushTimer);
     this.flushTimer = undefined;
-    updateHome(draft => {
-      const wasDemo = !draft.devices.some(d => d.connector === ID);
+    const wasDemo = !this.home.state.devices.some(d => d.connector === ID);
+    this.home.update(draft => {
       draft.devices = [...this.live.values()].sort((a, b) => a.room.localeCompare(b.room) || a.name.localeCompare(b.name));
       if (wasDemo) adoptHome(draft);
-    });
+      // Live readings change all day and come back on connecting, so they aren't worth a write each.
+    }, { save: wasDemo });
     if (connected) this.setStatus("online", `${this.live.size} devices`);
   }
 
   private setStatus(status: "online" | "offline", kind: string) {
-    const current = getHome().connections.find(c => c.id === ID);
+    const current = this.home.state.connections.find(c => c.id === ID);
     if (current?.status === status && current.kind === kind) return;
-    updateHome(draft => {
+    this.home.update(draft => {
       draft.connections = [{ id: ID, name: "Home Assistant", kind, status }, ...draft.connections.filter(c => c.id !== ID && c.id !== demoConnection.id)];
     });
   }
@@ -280,32 +282,45 @@ class HomeAssistant implements Connector {
   }
 }
 
-const g = globalThis as typeof globalThis & { __pigeonHomeAssistant?: HomeAssistant };
+/**
+ * Gives the owner's home its real devices. Any other home stays a demo: the
+ * connection is handed to one Home object and is not reachable from elsewhere.
+ */
+export function startHomeAssistant(home: Home, isOwner: boolean) {
+  if (home.connector) return;
+  const url = isOwner ? address() : null;
+  if (url) {
+    const hub = new HomeAssistant(home, url, process.env.HOME_ASSISTANT_TOKEN!.trim());
+    home.connector = hub;
+    hub.start();
+  } else if (home.state.connections.some(c => c.id === ID && c.status !== "suggested")) {
+    // It was connected before and has been switched off.
+    home.update(draft => {
+      draft.devices = demoDevices();
+      draft.connections = [demoConnection, suggestedHomeAssistant, ...draft.connections.filter(c => c.id !== ID)];
+    });
+  }
+}
 
-export const homeAssistant = (): Connector | undefined => g.__pigeonHomeAssistant;
+/** Says at startup what's wrong with the settings, if anything. */
+export function checkHomeAssistantSettings() {
+  const { HOME_ASSISTANT_URL: url, HOME_ASSISTANT_TOKEN: token, PIGEON_OWNER_EMAIL: owner } = process.env;
+  if (!url && !token) return;
+  if (!url || !token) console.error("[pigeon] Home Assistant needs both HOME_ASSISTANT_URL and HOME_ASSISTANT_TOKEN.");
+  else if (!address()) console.error("[pigeon] HOME_ASSISTANT_URL should look like http://homeassistant.local:8123");
+  else if (!owner) console.error("[pigeon] Set PIGEON_OWNER_EMAIL to the account that may control Home Assistant.");
+}
 
-export function startHomeAssistant() {
-  if (g.__pigeonHomeAssistant) return;
-  const { HOME_ASSISTANT_URL: address, HOME_ASSISTANT_TOKEN: token } = process.env;
-  if (address && token) {
-    let url: URL;
-    try {
-      url = new URL(address);
-      if (!/^https?:$/.test(url.protocol)) throw new Error();
-    } catch {
-      console.error("[pigeon] HOME_ASSISTANT_URL should look like http://homeassistant.local:8123");
-      return;
-    }
+function address() {
+  const { HOME_ASSISTANT_URL: value, HOME_ASSISTANT_TOKEN: token } = process.env;
+  if (!value || !token) return null;
+  try {
+    const url = new URL(value);
+    if (!/^https?:$/.test(url.protocol)) return null;
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     url.pathname = `${url.pathname.replace(/\/$/, "")}/api/websocket`;
-    g.__pigeonHomeAssistant = new HomeAssistant(url.href, token.trim());
-    g.__pigeonHomeAssistant.start();
-    return;
+    return url.href;
+  } catch {
+    return null;
   }
-  if (address || token) console.error("[pigeon] Home Assistant needs both HOME_ASSISTANT_URL and HOME_ASSISTANT_TOKEN.");
-  // It was connected before and has been switched off: go back to the demo home.
-  if (getHome().connections.some(c => c.id === ID && c.status !== "suggested")) updateHome(draft => {
-    draft.devices = demoDevices();
-    draft.connections = [demoConnection, suggestedHomeAssistant, ...draft.connections.filter(c => c.id !== ID)];
-  });
 }

@@ -35,6 +35,15 @@ export const useHome = () => {
 const post = (url: string, body: unknown, signal?: AbortSignal) =>
   fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
 
+/** A full page load, so nothing of this home stays in memory for the next person. */
+const leave = () => window.location.replace("/login");
+
+export async function signOut(everywhere = false) {
+  const response = await fetch(`/api/session${everywhere ? "?everywhere" : ""}`, { method: "DELETE" });
+  if (!response.ok && response.status !== 401) throw new Error("Sign-out failed");
+  leave();
+}
+
 const OFFLINE = "I can’t reach the home server. Check that it’s running.";
 
 export function HomeProvider({ initial, initialNow, children }: { initial: HomeState; initialNow: number; children: React.ReactNode }) {
@@ -47,11 +56,20 @@ export function HomeProvider({ initial, initialNow, children }: { initial: HomeS
   const request = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    // Reconnects by itself after a network drop or server restart.
-    const source = new EventSource("/api/stream");
-    source.onmessage = e => { setHome(JSON.parse(e.data)); setOnline(true); };
-    source.onerror = () => setOnline(false);
-    return () => source.close();
+    let source: EventSource, retry: ReturnType<typeof setTimeout>;
+    const connect = () => {
+      source = new EventSource("/api/stream");
+      source.onmessage = e => { setHome(JSON.parse(e.data)); setOnline(true); };
+      // Network drops reconnect by themselves. A refusal doesn't, so find out why.
+      source.onerror = () => {
+        setOnline(false);
+        if (source.readyState !== EventSource.CLOSED) return;
+        fetch("/api/session").then(r => { if (r.status === 401) leave(); }, () => {});
+        retry = setTimeout(connect, 5000);
+      };
+    };
+    connect();
+    return () => { clearTimeout(retry); source.close(); };
   }, []);
 
   useEffect(() => {
@@ -67,7 +85,9 @@ export function HomeProvider({ initial, initialNow, children }: { initial: HomeS
 
   const send = useCallback(async (url: string, body: unknown): Promise<CommandResult> => {
     try {
-      const result = await (await post(url, body)).json() as CommandResult;
+      const response = await post(url, body);
+      if (response.status === 401) leave();
+      const result = await response.json() as CommandResult;
       if (!result.ok) setNotice(result.message);
       return result;
     } catch {
@@ -88,6 +108,7 @@ export function HomeProvider({ initial, initialNow, children }: { initial: HomeS
     setAsking({ prompt, reply: "", step: "Thinking" });
     try {
       const response = await post("/api/assistant", { text: prompt, label }, controller.signal);
+      if (response.status === 401) leave();
       if (!response.ok || !response.body) { setNotice((await response.json()).message); return; }
       const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
       let buffer = "";

@@ -29,13 +29,6 @@ export type SampleFood = {
   icon: string;
 };
 
-export const household = [
-  { name: "Suhel", role: "Admin", initials: "SA", color: "#ddb17a" },
-  { name: "Nadia", role: "Adult", initials: "NR", color: "#9bb8a6" },
-  { name: "Zayn", role: "Teen", initials: "ZK", color: "#a9afd1" },
-  { name: "Lina", role: "Child", initials: "LK", color: "#d9a5a5" },
-];
-
 export const initialDevices: Device[] = [
   { id: "living-main", name: "Ceiling lights", room: "Living Room", type: "light", on: true, value: 68, unit: "%" },
   { id: "living-lamp", name: "Corner lamp", room: "Living Room", type: "light", on: true, value: 42, unit: "%" },
@@ -113,6 +106,6 @@ export const calendarEvents = [
   { dayOffset: 3, time: "19:00", title: "Family dinner", person: "Everyone", color: "green" },
   { dayOffset: 4, time: "15:30", title: "Library books due", person: "Lina", color: "amber" },
   { dayOffset: 4, time: "19:00", title: "Movie night", person: "Everyone", color: "purple" },
-  { dayOffset: 5, time: "11:00", title: "Grocery pickup", person: "Suhel", color: "green" },
+  { dayOffset: 5, time: "11:00", title: "Grocery pickup", person: "Everyone", color: "green" },
   { dayOffset: 6, time: "13:00", title: "Lunch with grandparents", person: "Family", color: "blue" },
 ] as const;

@@ -4,9 +4,9 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { addDays, dayKey, daysUntil, dayLabel, foodStatus, mondayOf, timeLabel } from "@/lib/home/dates";
 import type { HomeState } from "@/lib/home/schema";
-import { household, initialDeliveries, meals, type Device } from "@/lib/sample-data";
+import { initialDeliveries, meals, type Device } from "@/lib/sample-data";
 import { getRoutines } from "@/lib/home/routines";
-import { HomeProvider, useHome } from "./home/use-home";
+import { HomeProvider, signOut, useHome } from "./home/use-home";
 import { Icon } from "./icons";
 
 export type Page = "Devices" | "Kitchen" | "Calendar" | "Routines" | "Settings";
@@ -18,15 +18,18 @@ const nav: { label: Page; icon: string }[] = [
 
 const deviceIcon = (type: Device["type"]) => type === "light" ? "light" : type === "thermostat" ? "temp" : type === "lock" ? "lock" : type === "garage" ? "garage" : type === "camera" ? "devices" : type === "tv" ? "devices" : type === "fan" ? "routine" : "spark";
 
-export default function PigeonApp({ initial, initialNow, startPage }: { initial: HomeState; initialNow: number; startPage: Page }) {
-  return <HomeProvider initial={initial} initialNow={initialNow}><Manage startPage={startPage}/></HomeProvider>;
+type Account = { name: string; email: string };
+
+export default function PigeonApp({ initial, initialNow, startPage, account }: { initial: HomeState; initialNow: number; startPage: Page; account: Account }) {
+  return <HomeProvider initial={initial} initialNow={initialNow}><Manage startPage={startPage} account={account}/></HomeProvider>;
 }
 
-function Manage({ startPage }: { startPage: Page }) {
+function Manage({ startPage, account }: { startPage: Page; account: Account }) {
+  const initials = account.name.split(/\s+/).map(w => w[0]).join("").slice(0, 2).toUpperCase();
   const { home, now, notice, tap } = useHome();
   const { devices } = home;
   const [page, setPage] = useState<Page>(startPage);
-  const [deliveries, setDeliveries] = useState(initialDeliveries);
+  const deliveries = initialDeliveries.filter(d => !home.preferences.dismissed.includes(d.id));
   const [notifications, setNotifications] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [toast, setToast] = useState("");
@@ -42,7 +45,7 @@ function Manage({ startPage }: { startPage: Page }) {
       <Link className="brand" href="/" aria-label="Go home"><span className="brand-mark"><Icon name="pigeon" /></span><span><b>The Pigeon</b><small>ALWAYS COMES HOME</small></span></Link>
       <nav><Link href="/"><Icon name="home"/><span>Home</span></Link>{nav.map(n => <button key={n.label} className={page === n.label ? "active" : ""} onClick={() => go(n.label)}><Icon name={n.icon}/><span>{n.label}</span></button>)}</nav>
       <div className="sidebar-home"><div className="home-orbit"><span/><Icon name="home"/></div><div><b>Home is calm</b><small>{devices.length} devices</small></div></div>
-      <button className="profile" onClick={() => go("Settings")}><span>SA</span><div><b>Suhel Alam</b><small>Home admin</small></div><Icon name="chevron"/></button>
+      <button className="profile" onClick={() => go("Settings")}><span>{initials}</span><div><b>{account.name}</b><small>{account.email}</small></div><Icon name="chevron"/></button>
     </aside>
     {menuOpen && <button className="sidebar-scrim" onClick={() => setMenuOpen(false)} aria-label="Close menu"/>}
 
@@ -54,9 +57,9 @@ function Manage({ startPage }: { startPage: Page }) {
           <div className="weather"><Icon name="cloud"/><span><b>46°</b><small>Light rain · Austin</small></span></div>
           <div className="clock"><b>{now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}</b><small>{now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</small></div>
           <button className="bell" onClick={() => setNotifications(v => !v)} aria-label="Notifications"><Icon name="bell"/><i>{deliveries.length}</i></button>
-          <button className="avatar" onClick={() => go("Settings")}>SA</button>
+          <button className="avatar" onClick={() => go("Settings")}>{initials}</button>
         </div>
-        {notifications && <div className="notification-pop"><div><b>Recent deliveries</b><button onClick={() => setNotifications(false)}><Icon name="close"/></button></div>{deliveries.slice(0,3).map(d => <button key={d.id} onClick={() => { setNotifications(false); setDeliveries(x => x.filter(y => y.id !== d.id)); }}><span className={`dot ${d.tone}`}/><div><b>{d.title}</b><small>{d.time}</small></div></button>)}</div>}
+        {notifications && <div className="notification-pop"><div><b>Recent deliveries</b><button onClick={() => setNotifications(false)}><Icon name="close"/></button></div>{deliveries.slice(0,3).map(d => <button key={d.id} onClick={() => { setNotifications(false); void tap("set_preferences", { dismiss: d.id }); }}><span className={`dot ${d.tone}`}/><div><b>{d.title}</b><small>{d.time}</small></div></button>)}</div>}
       </header>
 
       <div className="page-wrap">
@@ -64,7 +67,7 @@ function Manage({ startPage }: { startPage: Page }) {
         {page === "Kitchen" && <Kitchen toast={setToast}/>} 
         {page === "Calendar" && <Calendar/>} 
         {page === "Routines" && <Routines toast={setToast}/>} 
-        {page === "Settings" && <Settings toast={setToast}/>} 
+        {page === "Settings" && <Settings account={account} toast={setToast}/>} 
       </div>
     </main>
 
@@ -99,7 +102,7 @@ function Kitchen({ toast }: { toast:(s:string)=>void }) {
   return <><div className="page-intro kitchen-intro"><div><span>KITCHEN INTELLIGENCE</span><h2>What’s in the kitchen?</h2><p>Fresh ideas, less waste, and one less thing to remember.</p></div><div className="kitchen-score"><b>{count("fresh")}</b><span>items fresh<small>{count("soon")+count("expired")} need attention</small></span></div></div><div className="big-tabs">{(["Inventory","Meals","Grocery list"] as const).map(t=><button className={tab===t?"active":""} onClick={()=>setTab(t)} key={t}>{t}{t==="Grocery list"&&<i>{grocery.length}</i>}</button>)}</div>
     {tab==="Inventory"&&<><div className="inventory-tools"><div className="filter-tabs">{["All","Fridge","Pantry"].map(x=><button className={location===x?"active":""} onClick={()=>setLocation(x)} key={x}>{x}</button>)}</div><label className="search"><Icon name="search"/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search ingredients"/></label></div><div className="inventory-summary"><span><i className="fresh"/>Fresh <b>{count("fresh")}</b></span><span><i className="soon"/>Use soon <b>{count("soon")}</b></span><span><i className="expired"/>Expired <b>{count("expired")}</b></span></div><div className="inventory-grid">{items.map(x=><article key={x.id}><span className="food-icon">{x.icon}</span><div><small>{x.location.toUpperCase()}</small><h3>{x.name}</h3><p>{x.quantity}</p></div><div className={`expiry ${x.status}`}><small>{x.status==="fresh"?"FRESH":x.status==="soon"?"USE SOON":"EXPIRED"}</small><b>{x.expiry}</b></div></article>)}</div></>}
     {tab==="Meals"&&<div className="meal-grid">{meals.map((m,i)=><article key={m.name}><div className={`meal-visual m${i}`}>{i===0?"🍛":i===1?"🍝":"🌮"}<span>{m.match}% match</span></div><div className="meal-copy"><small>{m.time} · HALAL</small><h3>{m.name}</h3><p>{m.note}</p><div><b>You have</b><span>{m.have.join(" · ")}</span></div><div className="missing"><b>Missing</b><span>{m.missing.join(" · ")}</span></div><button onClick={()=>tap("update_grocery",{add:m.missing}).then(r=>{if(r.ok)toast("Missing ingredients added to your list")})}>Cook this <Icon name="chevron"/></button></div></article>)}</div>}
-    {tab==="Grocery list"&&<div className="grocery-panel"><SectionHead title={`${grocery.length} items to pick up`}/>{grocery.map(x=><label key={x}><input type="checkbox" onChange={e=>{if(e.target.checked)setTimeout(()=>removeGrocery(x),300)}}/><span/><b>{x}</b><small/><button onClick={()=>removeGrocery(x)}><Icon name="close"/></button></label>)}<button className="primary-button" onClick={()=>toast("Grocery list shared with Suhel")}>Share grocery list</button></div>}
+    {tab==="Grocery list"&&<div className="grocery-panel"><SectionHead title={`${grocery.length} items to pick up`}/>{grocery.map(x=><label key={x}><input type="checkbox" onChange={e=>{if(e.target.checked)setTimeout(()=>removeGrocery(x),300)}}/><span/><b>{x}</b><small/><button onClick={()=>removeGrocery(x)}><Icon name="close"/></button></label>)}</div>}
   </>;
 }
 
@@ -116,4 +119,4 @@ function Routines({ toast }:{toast:(s:string)=>void}){
   return <><div className="page-intro"><div><span>AUTOMATIONS</span><h2>Household routines</h2><p>One touch, and Pigeon takes care of the rest.</p></div></div><div className="routine-grid">{getRoutines(home.devices).map(r=><article key={r.id} style={{"--routine":r.color} as React.CSSProperties}><div className="routine-title"><span><Icon name={r.icon}/></span><div><small>{r.steps.length} ACTIONS</small><h3>{r.name}</h3><p>{r.description}</p></div></div><ol>{r.steps.map((s,i)=><li key={s}><i>{i+1}</i><span>{s}</span></li>)}</ol><button disabled={!!running||!r.steps.length} onClick={()=>run(r.id,r.name)}>{running===r.id?<><span className="spinner"/>Running…</>:<>Run routine <Icon name="chevron"/></>}</button></article>)}</div></>;
 }
 
-function Settings({toast}:{toast:(s:string)=>void}){const [prefs,setPrefs]=useState(["Halal","Spicy food","No pork"]);const [notifs,setNotifs]=useState({deliveries:true,energy:true,security:true,calendar:true});const {home}=useHome();const toggle=(x:string)=>setPrefs(p=>p.includes(x)?p.filter(i=>i!==x):[...p,x]);return <><div className="page-intro"><div><span>YOUR HOME</span><h2>Settings</h2><p>Make Pigeon work the way your family does.</p></div><button className="primary-button" onClick={()=>toast("Settings saved")}>Save changes</button></div><div className="settings-grid"><section className="settings-card"><SectionHead eyebrow="PEOPLE" title="Household members"/><div className="members">{household.map(m=><div key={m.name}><span style={{background:m.color}}>{m.initials}</span><p><b>{m.name}</b><small>{m.role}</small></p><button>Manage</button></div>)}</div><button className="add-row"><Icon name="plus"/> Invite family member</button></section><section className="settings-card"><SectionHead eyebrow="KITCHEN" title="Food preferences"/><p className="settings-help">Pigeon uses these when suggesting meals.</p><div className="chips">{["Halal","Spicy food","No pork","Vegetarian","Dairy-free","Gluten-free"].map(x=><button className={prefs.includes(x)?"active":""} onClick={()=>toggle(x)} key={x}>{prefs.includes(x)&&<Icon name="check"/>}{x}</button>)}</div></section><section className="settings-card"><SectionHead eyebrow="DELIVERIES" title="Notifications"/><div className="setting-toggles">{Object.entries(notifs).map(([k,v])=><label key={k}><p><b>{k[0].toUpperCase()+k.slice(1)}</b><small>{k==="deliveries"?"Household updates and reminders":k==="security"?"Doors, windows, and cameras":"Helpful summaries and alerts"}</small></p><button className={`toggle ${v?"on":""}`} onClick={()=>setNotifs(n=>({...n,[k]:!v}))}><i/></button></label>)}</div></section><section className="settings-card"><SectionHead eyebrow="INTEGRATIONS" title="Connected services"/><div className="setting-toggles">{home.connections.filter(c=>c.status!=="suggested").map(c=><label key={c.id}><p><b>{c.name}</b><small>{c.kind} · {c.status==="online"?"Online":c.status==="demo"?"Demo":"Offline"}</small></p></label>)}</div></section></div></>}
+function Settings({account,toast}:{account:Account;toast:(s:string)=>void}){const {home,tap}=useHome();const {food:prefs,notifications:notifs}=home.preferences;const toggle=(x:string)=>tap("set_preferences",{food:prefs.includes(x)?prefs.filter(i=>i!==x):[...prefs,x]});const leave=(everywhere:boolean)=>signOut(everywhere).catch(()=>toast("Couldn’t sign out. Check the connection and try again."));return <><div className="page-intro"><div><span>YOUR HOME</span><h2>Settings</h2><p>Make Pigeon work the way your family does.</p></div></div><div className="settings-grid"><section className="settings-card"><SectionHead eyebrow="ACCOUNT" title={account.name}/><p className="settings-help">{account.email}. Only this account can see this home.</p><div className="chips"><button onClick={()=>leave(false)}>Sign out</button><button onClick={()=>leave(true)}>Sign out on every device</button></div></section><section className="settings-card"><SectionHead eyebrow="KITCHEN" title="Food preferences"/><p className="settings-help">Pigeon uses these when suggesting meals.</p><div className="chips">{[...new Set(["Halal","Spicy food","No pork","Vegetarian","Dairy-free","Gluten-free",...prefs])].map(x=><button className={prefs.includes(x)?"active":""} onClick={()=>toggle(x)} key={x}>{prefs.includes(x)&&<Icon name="check"/>}{x}</button>)}</div></section><section className="settings-card"><SectionHead eyebrow="DELIVERIES" title="Notifications"/><div className="setting-toggles">{Object.entries(notifs).map(([k,v])=><label key={k}><p><b>{k[0].toUpperCase()+k.slice(1)}</b><small>{k==="deliveries"?"Household updates and reminders":k==="security"?"Doors, windows, and cameras":"Helpful summaries and alerts"}</small></p><button className={`toggle ${v?"on":""}`} onClick={()=>tap("set_preferences",{notifications:{[k]:!v}})}><i/></button></label>)}</div></section><section className="settings-card"><SectionHead eyebrow="INTEGRATIONS" title="Connected services"/><div className="setting-toggles">{home.connections.filter(c=>c.status!=="suggested").map(c=><label key={c.id}><p><b>{c.name}</b><small>{c.kind} · {c.status==="online"?"Online":c.status==="demo"?"Demo":"Offline"}</small></p></label>)}</div></section></div></>}
